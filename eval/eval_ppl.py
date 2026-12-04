@@ -28,7 +28,8 @@ def calulate_loss(model, input, loss_fct):
     shift_labels = input[:, 1:].clone()
     shift_labels[input[:, :-1] == model.config.eos_token_id] = -100
     loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
-    return loss
+    n_included = int((shift_labels != -100).sum().item())
+    return loss, n_included
 
 
 def main(args):
@@ -47,25 +48,32 @@ def main(args):
     print(model.dtype)
     loss_fct = torch.nn.CrossEntropyLoss(reduction="sum").to(device)
 
-    ppl = []
+    ppl, ppl_v1 = [], []
     for dataset in datasets:
         testdata = get_test_dataset(dataset, tokenizer, seqlen=args.seqlen)
-        acc_loss, count = 0.0, 0
+        acc_loss, count, count_v1 = 0.0, 0, 0
         progress = tqdm(range(len(testdata)))
         for ii in progress:
             input = torch.Tensor(testdata[ii]).long().view(1, -1)
             input = input.to(device)
-            loss = calulate_loss(model, input, loss_fct)
-            count += input.size(-1) - 1
+            loss, n_included = calulate_loss(model, input, loss_fct)
+            count += n_included
+            count_v1 += input.size(-1) - 1
             acc_loss += loss.item()
             progress.set_description(f"avg_loss = {acc_loss/ count / math.log(2)}")
 
-        avg_loss = acc_loss / count / math.log(2)
-        ppl.append(2**avg_loss)
-        print("{} PPL: {}".format(dataset, ppl[-1]))
+        ppl.append(2 ** (acc_loss / count / math.log(2)))
+        ppl_v1.append(2 ** (acc_loss / count_v1 / math.log(2)))
+        print(
+            "{} PPL: {}  (v1.0 normalization: {}; {} of {} targets follow EOS "
+            "and are excluded from the loss)".format(
+                dataset, ppl[-1], ppl_v1[-1], count_v1 - count, count_v1
+            )
+        )
 
     print(ppl)
     print("Avg PPL:", sum(ppl) / len(ppl))
+    print("Avg PPL (v1.0 normalization):", sum(ppl_v1) / len(ppl_v1))
 
 
 if __name__ == "__main__":

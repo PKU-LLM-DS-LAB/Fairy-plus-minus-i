@@ -312,6 +312,24 @@ Evaluates on the WikiText2 test set and the first C4 English validation shard (`
 - `--seqlen` — maximum sequence length; documents are packed up to this length.
 - `--seed` — random seed.
 
+#### Evaluation protocol
+
+The number this script prints depends on several choices that are easy to miss when comparing against published perplexities, so they are spelled out here.
+
+- **Document splitting.** WikiText2 is the concatenation of the test split, split again on newlines; C4 is one document per record. Empty documents are dropped.
+- **Tokenization.** Each document is tokenized without special tokens and terminated with EOS.
+- **Documents longer than `--seqlen` are dropped entirely.** At `--seqlen 2048` this removes 0 of 2891 WikiText2 documents and **1670 of 45576 C4 documents (3.66%)**.
+- **Packing.** Documents are concatenated into blocks of at most `--seqlen` tokens. A block starts with BOS only if the checkpoint's `tokenizer_config.json` sets `add_bos_token`. This differs between checkpoints: the released `Fairy-plus-minus-i-*` tokenizers set it to `false`, while many baseline checkpoints set it to `true`. The effect on iFairy is below 0.05 perplexity, but it is large for models trained with a leading BOS, so check this before comparing across checkpoints.
+- **Loss masking and normalization.** A target that directly follows an EOS token is excluded from the loss, because it is the first token of an unrelated document. Up to and including `v1.0` the denominator still counted those positions, which understated perplexity. Since `v1.1` the denominator counts only the targets that enter the loss; the script prints both numbers so published values remain traceable. The correction raises perplexity by roughly 0.10–0.17 for the models in the paper (about +0.2 on WikiText2 and +0.05 on C4, since WikiText2 has a higher density of short documents), in the same direction for every model.
+
+#### Verifying the quantized path
+
+```bash
+python eval/verify_phase_structure.py --hf_path PKU-DS-LAB/Fairy-plus-minus-i-700M
+```
+
+Checks, for every `ComplexLinear` of a checkpoint, that PhaseQuant assigns exactly one non-zero component per complex weight and that the `2N x 2K` real expansion used by the sparse kernel is 2:4 structured sparse.
+
 
 
 ## 4.4 Reproducing the paper results
