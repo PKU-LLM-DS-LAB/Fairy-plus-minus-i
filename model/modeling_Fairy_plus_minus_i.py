@@ -646,17 +646,18 @@ class ComplexNetRotaryEmbedding(nn.Module):
     ) -> tuple:
         batch_size = position_ids.shape[0]
         position_ids = position_ids[:, None, :].to(torch.float32)
-        if self.inv_freq.dim() == 1:
-            self.inv_freq = (
-                self.inv_freq[None, :, None]
-                .expand(batch_size, -1, 1)
-                .to(position_ids.device)
-            )
+        # expanded per call: caching the expanded buffer would pin the rotary
+        # embedding to the first batch size it ever saw
+        inv_freq = (
+            self.inv_freq[None, :, None]
+            .expand(batch_size, -1, 1)
+            .to(position_ids.device)
+        )
 
         if position_ids.shape[0] > self.max_seq_len_cached:
             print(f"Truncate position_ids within max_seq_len_cached.")
             position_ids = position_ids[: self.max_seq_len_cached]
-        theta = (self.inv_freq.to(position_ids.dtype) @ position_ids).transpose(1, 2)
+        theta = (inv_freq.to(position_ids.dtype) @ position_ids).transpose(1, 2)
         cos_emb = torch.cos(theta).to(hidden_states_type)
         sin_emb = torch.sin(theta).to(hidden_states_type)
 
