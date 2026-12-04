@@ -402,8 +402,13 @@ class DirectionQuantSTE(torch.autograd.Function):
         real_neg = (phase >= 3 * torch.pi / 4) | (phase < -3 * torch.pi / 4)
         imag_pos = (phase >= torch.pi / 4) & (phase < 3 * torch.pi / 4)
         imag_neg = (phase >= -3 * torch.pi / 4) & (phase < -torch.pi / 4)
-        real_scale = 1.0 / torch.clamp(w_real[real_pos|real_neg].abs().mean(), min=1e-5)
-        imag_scale = 1.0 / torch.clamp(w_imag[imag_pos|imag_neg].abs().mean(), min=1e-5)
+        # Single per-tensor magnitude: the mean absolute value of the
+        # retained component, pooled over both axes.
+        retained = torch.cat(
+            [w_real[real_pos | real_neg].abs(), w_imag[imag_pos | imag_neg].abs()]
+        )
+        scale = 1.0 / torch.clamp(retained.mean(), min=1e-5)
+        real_scale = imag_scale = scale
         
         qw_real = torch.zeros_like(w_real)
         qw_imag = torch.zeros_like(w_imag)
@@ -438,12 +443,13 @@ class ComplexWeightQuantizer(nn.Module):
 class ActivationQuantSTE(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x_real: torch.Tensor, x_imag: torch.Tensor):
-        real_scale = 127.0 / x_real.abs().max(dim=-1, keepdim=True).values.clamp_(
-            min=1e-5
-        )
-        imag_scale = 127.0 / x_imag.abs().max(dim=-1, keepdim=True).values.clamp_(
-            min=1e-5
-        )
+        # One INT8 scale per token, shared by the real and imaginary
+        # components, matching the fused sparse kernel.
+        amax = torch.maximum(
+            x_real.abs().max(dim=-1, keepdim=True).values,
+            x_imag.abs().max(dim=-1, keepdim=True).values,
+        ).clamp_(min=1e-5)
+        real_scale = imag_scale = 127.0 / amax
 
         qx_real = x_real * real_scale
         qx_real = qx_real.contiguous()
