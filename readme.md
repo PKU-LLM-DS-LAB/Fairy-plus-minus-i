@@ -3,7 +3,7 @@
 iFairy (also named Fairy±i) is the first 2-bit complex-valued large language model, where all weights are constrained to {±1, ±i}. By introducing complex-valued architectures and a novel quantization scheme, iFairy achieves efficient compression with minimal accuracy loss. Trained from scratch on 100B tokens, it consistently outperforms real-valued 2-bit baselines (BitNet b1.58 and Symmetric INT2) on language modeling and zero-shot benchmarks, and at 1.3B it is the first 2-bit model to surpass a full-precision real-valued model with the same number of parameters.
 
 - Paper: [Complex-domain representation enables accurate and deployable two-bit language models](https://arxiv.org/abs/2508.05571)
-- Models: [HuggingFace 700M](https://huggingface.co/PKU-DS-LAB/Fairy-plus-minus-i-700M) · [HuggingFace 1.3B](https://huggingface.co/PKU-DS-LAB/Fairy-plus-minus-i-1.3B) · [ModelScope 700M](https://modelscope.cn/models/PKUDSLAB1806/Fairy-plus-minus-i-700M) · [ModelScope 1.3B](https://modelscope.cn/models/PKUDSLAB1806/Fairy-plus-minus-i-1.3B)
+- Models: [HuggingFace 700M](https://huggingface.co/PKU-DS-LAB/iFairy-700M) · [HuggingFace 1.3B](https://huggingface.co/PKU-DS-LAB/iFairy-1.3B)
 
 
 
@@ -140,13 +140,13 @@ The demo evaluates the released iFairy-700M model on small public datasets and r
 ```bash
 # Perplexity on WikiText2 and C4
 python eval/eval_ppl.py \
-  --hf_path PKU-DS-LAB/Fairy-plus-minus-i-700M \
+  --hf_path PKU-DS-LAB/iFairy-700M \
   --seqlen 2048 \
   --device cuda:0
 
 # Zero-shot accuracy on PIQA and ARC-Easy
 python eval/eval_task.py \
-  --hf_path PKU-DS-LAB/Fairy-plus-minus-i-700M \
+  --hf_path PKU-DS-LAB/iFairy-700M \
   --tasks piqa,arc_easy \
   --batch_size 8 \
   --num_fewshot 0 \
@@ -290,7 +290,7 @@ python eval/eval_task.py \
   --output_path results/tasks.json
 ```
 
-- `--hf_path` — a local directory saved by `model.save_pretrained()`, or a HuggingFace repo id such as `PKU-DS-LAB/Fairy-plus-minus-i-700M`.
+- `--hf_path` — a local directory saved by `model.save_pretrained()`, or a HuggingFace repo id such as `PKU-DS-LAB/iFairy-700M`.
 - `--tasks` — comma-separated `lm-eval` 0.3.0 task names, e.g. `arc_easy,arc_challenge,hellaswag,boolq,openbookqa,piqa,winogrande`.
 - `--ctx_size` — maximum context length used during evaluation.
 - `--output_path` — optional; saves the full results as JSON.
@@ -312,6 +312,24 @@ Evaluates on the WikiText2 test set and the first C4 English validation shard (`
 - `--seqlen` — maximum sequence length; documents are packed up to this length.
 - `--seed` — random seed.
 
+#### Evaluation protocol
+
+The number this script prints depends on several choices that are easy to miss when comparing against published perplexities, so they are spelled out here.
+
+- **Document splitting.** WikiText2 is the concatenation of the test split, split again on newlines; C4 is one document per record. Empty documents are dropped.
+- **Tokenization.** Each document is tokenized without special tokens and terminated with EOS.
+- **Documents longer than `--seqlen` are dropped entirely.** At `--seqlen 2048` this removes 0 of 2891 WikiText2 documents and **1670 of 45576 C4 documents (3.66%)**.
+- **Packing.** Documents are concatenated into blocks of at most `--seqlen` tokens. A block starts with BOS only if the checkpoint's `tokenizer_config.json` sets `add_bos_token`. This differs between checkpoints, so check it before comparing across models.
+- **Loss masking and normalization.** A target that directly follows an EOS token is excluded from the loss, because it is the first token of an unrelated document. The denominator counts only the targets that enter the loss.
+
+#### Verifying the quantized path
+
+```bash
+python eval/verify_phase_structure.py --hf_path PKU-DS-LAB/iFairy-700M
+```
+
+Checks, for every `ComplexLinear` of a checkpoint, that PhaseQuant assigns exactly one non-zero component per complex weight and that the `2N x 2K` real expansion used by the sparse kernel is 2:4 structured sparse.
+
 
 
 ## 4.4 Reproducing the paper results
@@ -319,7 +337,7 @@ Evaluates on the WikiText2 test set and the first C4 English validation shard (`
 
 | Result                                  | How to reproduce                                                                                                                       |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| iFairy 700M / 1.3B, PPL                 | `eval_ppl.py` with `--hf_path PKU-DS-LAB/Fairy-plus-minus-i-700M` or `...-1.3B`                                                        |
+| iFairy 700M / 1.3B, PPL                 | `eval_ppl.py` with `--hf_path PKU-DS-LAB/iFairy-700M` or `...-1.3B`                                                        |
 | iFairy 700M / 1.3B, zero-shot           | `eval_task.py` with `--tasks arc_easy,arc_challenge,hellaswag,boolq,openbookqa,piqa,winogrande --num_fewshot 0 --batch_size 8`         |
 | iFairy from scratch                     | Section 4.1 (full data), then Section 4.2 on 32 × H800 (700M: ~70 h, 1.3B: ~148 h, with the 1.3B config and learning rate above)       |
 | iFairy° (full-precision complex model)  | Same complex architecture without weight quantization, trained with the same data (Section 4.1) and learning-rate schedule as iFairy. |
