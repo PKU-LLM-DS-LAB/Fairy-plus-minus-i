@@ -402,8 +402,13 @@ class DirectionQuantSTE(torch.autograd.Function):
         real_neg = (phase >= 3 * torch.pi / 4) | (phase < -3 * torch.pi / 4)
         imag_pos = (phase >= torch.pi / 4) & (phase < 3 * torch.pi / 4)
         imag_neg = (phase >= -3 * torch.pi / 4) & (phase < -torch.pi / 4)
-        real_scale = 1.0 / torch.clamp(w_real[real_pos|real_neg].abs().mean(), min=1e-5)
-        imag_scale = 1.0 / torch.clamp(w_imag[imag_pos|imag_neg].abs().mean(), min=1e-5)
+        # Single per-tensor magnitude: the mean absolute value of the
+        # retained component, pooled over both axes.
+        retained = torch.cat(
+            [w_real[real_pos | real_neg].abs(), w_imag[imag_pos | imag_neg].abs()]
+        )
+        scale = 1.0 / torch.clamp(retained.mean(), min=1e-5)
+        real_scale = imag_scale = scale
         
         qw_real = torch.zeros_like(w_real)
         qw_imag = torch.zeros_like(w_imag)
@@ -438,12 +443,13 @@ class ComplexWeightQuantizer(nn.Module):
 class ActivationQuantSTE(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x_real: torch.Tensor, x_imag: torch.Tensor):
-        real_scale = 127.0 / x_real.abs().max(dim=-1, keepdim=True).values.clamp_(
-            min=1e-5
-        )
-        imag_scale = 127.0 / x_imag.abs().max(dim=-1, keepdim=True).values.clamp_(
-            min=1e-5
-        )
+        # One INT8 scale per token, shared by the real and imaginary
+        # components, matching the fused sparse kernel.
+        amax = torch.maximum(
+            x_real.abs().max(dim=-1, keepdim=True).values,
+            x_imag.abs().max(dim=-1, keepdim=True).values,
+        ).clamp_(min=1e-5)
+        real_scale = imag_scale = 127.0 / amax
 
         qx_real = x_real * real_scale
         qx_real = qx_real.contiguous()
@@ -646,17 +652,18 @@ class ComplexNetRotaryEmbedding(nn.Module):
     ) -> tuple:
         batch_size = position_ids.shape[0]
         position_ids = position_ids[:, None, :].to(torch.float32)
-        if self.inv_freq.dim() == 1:
-            self.inv_freq = (
-                self.inv_freq[None, :, None]
-                .expand(batch_size, -1, 1)
-                .to(position_ids.device)
-            )
+        # expanded per call: caching the expanded buffer would pin the rotary
+        # embedding to the first batch size it ever saw
+        inv_freq = (
+            self.inv_freq[None, :, None]
+            .expand(batch_size, -1, 1)
+            .to(position_ids.device)
+        )
 
         if position_ids.shape[0] > self.max_seq_len_cached:
             print(f"Truncate position_ids within max_seq_len_cached.")
             position_ids = position_ids[: self.max_seq_len_cached]
-        theta = (self.inv_freq.to(position_ids.dtype) @ position_ids).transpose(1, 2)
+        theta = (inv_freq.to(position_ids.dtype) @ position_ids).transpose(1, 2)
         cos_emb = torch.cos(theta).to(hidden_states_type)
         sin_emb = torch.sin(theta).to(hidden_states_type)
 

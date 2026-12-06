@@ -28,7 +28,8 @@ def calulate_loss(model, input, loss_fct):
     shift_labels = input[:, 1:].clone()
     shift_labels[input[:, :-1] == model.config.eos_token_id] = -100
     loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
-    return loss
+    n_included = int((shift_labels != -100).sum().item())
+    return loss, n_included
 
 
 def main(args):
@@ -50,19 +51,22 @@ def main(args):
     ppl = []
     for dataset in datasets:
         testdata = get_test_dataset(dataset, tokenizer, seqlen=args.seqlen)
-        acc_loss, count = 0.0, 0
+        acc_loss, count, n_targets = 0.0, 0, 0
         progress = tqdm(range(len(testdata)))
         for ii in progress:
             input = torch.Tensor(testdata[ii]).long().view(1, -1)
             input = input.to(device)
-            loss = calulate_loss(model, input, loss_fct)
-            count += input.size(-1) - 1
+            loss, n_included = calulate_loss(model, input, loss_fct)
+            count += n_included
+            n_targets += input.size(-1) - 1
             acc_loss += loss.item()
             progress.set_description(f"avg_loss = {acc_loss/ count / math.log(2)}")
 
-        avg_loss = acc_loss / count / math.log(2)
-        ppl.append(2**avg_loss)
-        print("{} PPL: {}".format(dataset, ppl[-1]))
+        ppl.append(2 ** (acc_loss / count / math.log(2)))
+        print(
+            "{} PPL: {}  ({} of {} targets follow EOS and are excluded from "
+            "the loss)".format(dataset, ppl[-1], n_targets - count, n_targets)
+        )
 
     print(ppl)
     print("Avg PPL:", sum(ppl) / len(ppl))
