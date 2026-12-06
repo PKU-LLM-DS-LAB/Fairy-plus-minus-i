@@ -158,27 +158,27 @@ python eval/eval_task.py \
 
 ## 3.2 Expected output
 
-`eval_ppl.py` prints the perplexity of each dataset and their average, matching the paper (WikiText2 10.45, C4 11.81, Avg 11.13) up to rounding. Last lines of the output on an RTX 4090:
+`eval_ppl.py` prints the perplexity of each dataset and their average, matching the paper (WikiText2 10.57, C4 11.93, Avg 11.25) up to rounding. Last lines of the output:
 
 ```text
-wikitext2 PPL: 10.458255236486018
-c4 PPL: 11.812140858029887
-[10.458255236486018, 11.812140858029887]
-Avg PPL: 11.135198047257951
+wikitext2 PPL: 10.574102065787999  (2717 of 335634 targets follow EOS and are excluded from the loss)
+c4 PPL: 11.931486253773375  (33095 of 18202497 targets follow EOS and are excluded from the loss)
+[10.574102065787999, 11.931486253773375]
+Avg PPL: 11.252794159780688
 ```
 
-`eval_task.py` prints an `lm-eval` results table. The paper reports `acc` (ARC-Easy 53.45%, PIQA 68.01%). Output on an RTX 4090:
+`eval_task.py` prints an `lm-eval` results table. The paper reports `acc` (ARC-Easy 53.79%, PIQA 67.90%). Output:
 
 ```text
 |  Task  |Version| Metric |Value |   |Stderr|
 |--------|------:|--------|-----:|---|-----:|
-|arc_easy|      0|acc     |0.5362|±  |0.0102|
-|        |       |acc_norm|0.4815|±  |0.0103|
-|piqa    |      0|acc     |0.6812|±  |0.0109|
-|        |       |acc_norm|0.6757|±  |0.0109|
+|arc_easy|      0|acc     |0.5379|±  |0.0102|
+|        |       |acc_norm|0.4811|±  |0.0103|
+|piqa    |      0|acc     |0.6790|±  |0.0109|
+|        |       |acc_norm|0.6719|±  |0.0110|
 ```
 
-Differences of a few tenths of a point from the paper (here +0.17 and +0.11) are expected; they come from the GPU model, batch size and library versions, and are well within one standard error.
+Differences of a few tenths of a point are expected; they come from the GPU model, batch size and library versions, and are well within one standard error.
 
 ## 3.3 Expected run time
 
@@ -388,40 +388,38 @@ Our contributions can be summarized as follows:
 
 | Size | Model          | Quant. | WikiText2 | C4        | Avg       |
 | ---- | -------------- | ------ | --------- | --------- | --------- |
-| 700M | BF16 LLaMA     | No     | 10.58     | 11.45     | 11.02     |
-|      | iFairy°        | No     | 9.41      | 10.75     | 10.08     |
+| 700M | BF16 LLaMA     | No     | 10.65     | 11.53     | 11.09     |
+|      | iFairy°        | No     | 9.58      | 10.80     | 10.19     |
 |      | Symmetric INT2 | Yes    | 11.22     | 12.68     | 11.95     |
 |      | BitNet b1.58★  | Yes    | –         | –         | 12.87     |
-|      | BitNet b1.58†  | Yes    | 10.81     | 12.21     | 11.51     |
-|      | **iFairy**     | Yes    | **10.45** | **11.81** | **11.13** |
-| 1.3B | BF16 LLaMA     | No     | 9.65      | 10.77     | 10.21     |
-|      | iFairy°        | No     | 8.72      | 9.95      | 9.34      |
+|      | BitNet b1.58†  | Yes    | 10.94     | 12.30     | 11.62     |
+|      | **iFairy**     | Yes    | **10.57** | **11.93** | **11.25** |
+| 1.3B | BF16 LLaMA     | No     | 9.82      | 10.82     | 10.32     |
+|      | iFairy°        | No     | 8.78      | 10.04     | 9.41      |
 |      | BitNet b1.58★  | Yes    | –         | –         | 11.29     |
-|      | BitNet b1.58†  | Yes    | 9.57      | 11.08     | 10.32     |
-|      | **iFairy**     | Yes    | **9.25**  | **10.85** | **10.05** |
+|      | BitNet b1.58†  | Yes    | 9.74      | 11.13     | 10.44     |
+|      | **iFairy**     | Yes    | **9.59**  | **11.03** | **10.31** |
 
 
-**Table: Zero-shot accuracy on commonsense reasoning tasks (%)**
+**Table: Zero-shot accuracy on eleven benchmarks (%)**
 
-
-| Size | Model          | Quant. | ARCe      | ARCc      | HS        | BQ        | OQ        | PQ        | WGe       | Avg.      |
-| ---- | -------------- | ------ | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- |
-| 700M | BF16 LLaMA     | No     | 53.62     | 22.95     | 36.00     | 60.09     | 18.80     | 67.79     | 53.04     | 44.61     |
-|      | iFairy°        | No     | 55.68     | 24.06     | 37.79     | 60.46     | 20.60     | 70.18     | 54.46     | 46.18     |
-|      | Symmetric INT2 | Yes    | 50.72     | 21.25     | 33.62     | 59.08     | 19.60     | 66.38     | 53.04     | 43.38     |
-|      | BitNet b1.58★  | Yes    | 51.80     | 21.40     | 35.10     | 58.20     | 20.00     | 68.10     | 55.20     | 44.26     |
-|      | BitNet b1.58†  | Yes    | 51.77     | 22.44     | 35.30     | 58.50     | 20.80     | 65.94     | 54.85     | 44.23     |
-|      | **iFairy**     | Yes    | **53.45** | **23.04** | **36.04** | **57.31** | **21.00** | **68.01** | **54.06** | **44.70** |
-| 1.3B | BF16 LLaMA     | No     | 55.89     | 25.09     | 37.69     | 57.98     | 22.60     | 69.64     | 55.33     | 46.32     |
-|      | iFairy°        | No     | 58.96     | 25.77     | 40.29     | 60.92     | 23.20     | 71.44     | 57.06     | 48.23     |
-|      | BitNet b1.58★  | Yes    | 54.90     | 24.20     | 37.70     | 56.70     | 19.60     | 68.80     | 55.80     | 45.39     |
-|      | BitNet b1.58†  | Yes    | 56.19     | 23.38     | 37.93     | 59.33     | 21.20     | 68.44     | 55.88     | 46.05     |
-|      | **iFairy**     | Yes    | **56.65** | **24.66** | **38.69** | **59.60** | **22.20** | **69.80** | **54.06** | **46.52** |
-
+| Size | Model | Quant. | ARCe | ARCc | HS | BQ | OQ | PQ | WGe | LAMB | SciQ | RACE | LogiQA | Avg. |
+| ---- | ----- | ------ | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| 700M | BF16 LLaMA | No | 53.20 | 23.04 | 36.14 | 59.63 | 18.40 | 68.01 | 52.41 | 50.53 | 83.90 | 30.43 | 19.97 | 45.06 |
+|  | iFairy° | No | **55.68** | **23.98** | **38.09** | **60.21** | **20.20** | **69.59** | **54.06** | **53.43** | **84.80** | **35.12** | **21.66** | **46.98** |
+|  | BitNet b1.58★ | Yes | 51.80 | 21.40 | 35.10 | 58.20 | 20.00 | 68.10 | 55.20 | – | – | – | – | – |
+|  | BitNet b1.58† | Yes | 51.68 | 22.10 | 35.37 | **59.24** | 19.60 | 65.72 | 52.09 | 48.77 | 83.50 | **32.06** | **21.97** | 44.74 |
+|  | **iFairy** | Yes | **53.79** | **22.78** | **35.96** | 57.49 | **22.00** | **67.90** | **53.91** | **50.01** | **84.50** | 31.96 | 21.35 | **45.60** |
+| 1.3B | BF16 LLaMA | No | 55.98 | 25.34 | 37.72 | 58.07 | 22.60 | 69.64 | 54.78 | 52.67 | 83.20 | **33.40** | 21.35 | 46.80 |
+|  | iFairy° | No | **58.88** | **25.60** | **40.40** | **60.80** | **23.60** | **71.22** | **57.14** | **57.19** | **84.60** | 32.92 | **22.27** | **48.60** |
+|  | BitNet b1.58★ | Yes | 54.90 | 24.20 | 37.70 | 56.70 | 19.60 | 68.80 | 55.80 | – | – | – | – | – |
+|  | BitNet b1.58† | Yes | 55.93 | 23.98 | 37.99 | 58.96 | 20.80 | 68.82 | **56.12** | 53.43 | 84.40 | **33.59** | 20.74 | 46.80 |
+|  | **iFairy** | Yes | **56.57** | **24.40** | **38.39** | **60.12** | **23.20** | **69.64** | 53.75 | **54.32** | **86.50** | 32.92 | **21.20** | **47.36** |
 
 ★ reported in prior work; † trained by us; ° full-precision iFairy (not quantized). BF16 LLaMA and Symmetric INT2 (codebook {−2, −1, 0, +1}, 700M only) are trained by us on the same data with the same schedule. Bold marks our method.
 
-HS = HellaSwag, BQ = BoolQ, OQ = OpenBookQA, PQ = PIQA, WGe = WinoGrande.
+HS = HellaSwag, BQ = BoolQ, OQ = OpenBookQA, PQ = PIQA, WGe = WinoGrande, LAMB = LAMBADA.
+Accuracy is the `acc` metric from lm-evaluation-harness 0.4.9; Symmetric INT2 was evaluated on perplexity only.
 
 # 7. License
 
